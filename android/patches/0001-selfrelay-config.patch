@@ -1,0 +1,113 @@
+From 05d433c9ed673c4af56e35ec1545733ef9793c3d Mon Sep 17 00:00:00 2001
+From: Lauri Nomme <lauri.nomme@gmail.com>
+Date: Sun, 29 Nov 2026 17:10:18 +0200
+Subject: [PATCH] feat(selfrelay): source relay hosts from SelfRelayConfig
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+A self-hosted relay needs two upstream constants to be build inputs instead of
+compiled-in Anomaly endpoints:
+
+- the notification relay origin (SessionNotifications.RELAY_URL)
+- the host accepted for `…/pair#…` links (OpenCodePairingLink.isPairPage)
+
+Both now come from `ai.opencode.core.selfrelay.SelfRelayConfig`, whose defaults are
+the upstream values, so an unretargeted build behaves exactly like upstream.
+
+Also adds `app/src/main/res/values/selfrelay.xml` with empty Firebase strings: a
+fork without a Firebase project keeps notifications off instead of failing.
+---
+ app/src/main/res/values/selfrelay.xml            | 13 +++++++++++++
+ .../opencode/core/selfrelay/SelfRelayConfig.kt   | 16 ++++++++++++++++
+ .../system/notifications/SessionNotifications.kt |  3 ++-
+ .../ai/opencode/server/OpenCodePairingLink.kt    |  3 ++-
+ 4 files changed, 33 insertions(+), 2 deletions(-)
+ create mode 100644 app/src/main/res/values/selfrelay.xml
+ create mode 100644 core/src/main/kotlin/ai/opencode/core/selfrelay/SelfRelayConfig.kt
+
+diff --git a/app/src/main/res/values/selfrelay.xml b/app/src/main/res/values/selfrelay.xml
+new file mode 100644
+index 0000000..775781f
+--- /dev/null
++++ b/app/src/main/res/values/selfrelay.xml
+@@ -0,0 +1,13 @@
++<resources>
++    <!--
++      Firebase configuration for a self-hosted build. The app reads these four strings at
++      start-up (Firebase's init provider; no google-services Gradle plugin). All empty means
++      "no Firebase app", so notifications stay off — the safe default for a fork.
++
++      Fill with scripts/android-retarget.sh (see the selfrelay repo), then rebuild.
++    -->
++    <string name="google_app_id" translatable="false"></string>
++    <string name="gcm_defaultSenderId" translatable="false"></string>
++    <string name="google_api_key" translatable="false"></string>
++    <string name="project_id" translatable="false"></string>
++</resources>
+diff --git a/core/src/main/kotlin/ai/opencode/core/selfrelay/SelfRelayConfig.kt b/core/src/main/kotlin/ai/opencode/core/selfrelay/SelfRelayConfig.kt
+new file mode 100644
+index 0000000..ab8ae1a
+--- /dev/null
++++ b/core/src/main/kotlin/ai/opencode/core/selfrelay/SelfRelayConfig.kt
+@@ -0,0 +1,16 @@
++package ai.opencode.core.selfrelay
++
++/**
++ * Build-time endpoints for a self-hosted OpenCode relay.
++ *
++ * Fork-only. Upstream compiles Anomaly's hosts into the binary; this object is the one
++ * place a retarget changes (see `scripts/android-retarget.sh` in the selfrelay repo).
++ * Every default here keeps stock upstream behaviour, so a missed retarget fails safe.
++ */
++object SelfRelayConfig {
++    /** Origin the app mints notification callbacks from (`POST /v2/register`). */
++    const val NOTIFY_URL = "https://opencode-notify-relay.anomalyco.workers.dev"
++
++    /** Host of the `https://<host>/pair#<payload>` page accepted as a pairing link. */
++    const val PAIR_HOST = "opencode.ai"
++}
+diff --git a/feature/system/src/main/kotlin/ai/opencode/feature/system/notifications/SessionNotifications.kt b/feature/system/src/main/kotlin/ai/opencode/feature/system/notifications/SessionNotifications.kt
+index b92f96d..f5d75c7 100644
+--- a/feature/system/src/main/kotlin/ai/opencode/feature/system/notifications/SessionNotifications.kt
++++ b/feature/system/src/main/kotlin/ai/opencode/feature/system/notifications/SessionNotifications.kt
+@@ -7,6 +7,7 @@ import ai.opencode.core.dependencies.dependency
+ import ai.opencode.core.log.AppLog
+ import ai.opencode.core.sharing.InstantSerializer
+ import ai.opencode.core.sharing.SharedKey
++import ai.opencode.core.selfrelay.SelfRelayConfig
+ import ai.opencode.core.sharing.shared
+ import ai.opencode.server.OpenCodeClient
+ import ai.opencode.server.OpenCodeServer
+@@ -439,7 +440,7 @@ class SessionNotifications internal constructor(private val tokens: PushTokenPro
+ 
+     companion object {
+         /** The relay's origin (`NotifyRelayURL`). */
+-        const val RELAY_URL = "https://opencode-notify-relay.anomalyco.workers.dev"
++        const val RELAY_URL = SelfRelayConfig.NOTIFY_URL
+ 
+         /** The push environment an Android registration asks the relay to seal. */
+         const val FCM_ENVIRONMENT = "fcm"
+diff --git a/server/src/main/kotlin/ai/opencode/server/OpenCodePairingLink.kt b/server/src/main/kotlin/ai/opencode/server/OpenCodePairingLink.kt
+index 2ecee68..c7261fa 100644
+--- a/server/src/main/kotlin/ai/opencode/server/OpenCodePairingLink.kt
++++ b/server/src/main/kotlin/ai/opencode/server/OpenCodePairingLink.kt
+@@ -1,5 +1,6 @@
+ package ai.opencode.server
+ 
++import ai.opencode.core.selfrelay.SelfRelayConfig
+ import ai.opencode.core.strings.localized
+ import ai.opencode.server.internal.UrlParts
+ import ai.opencode.server.internal.WireJson
+@@ -152,7 +153,7 @@ data class OpenCodePairingLink(
+         /** Whether [text] is `https://opencode.ai/pair`, even with a malformed fragment. */
+         fun isPairPage(text: String): Boolean {
+             val parts = UrlParts.parse(text.trimmedWhitespace()) ?: return false
+-            if (parts.scheme?.lowercase() != "https" || parts.host?.lowercase() != "opencode.ai") return false
++            if (parts.scheme?.lowercase() != "https" || parts.host?.lowercase() != SelfRelayConfig.PAIR_HOST) return false
+             return parts.path == "/pair" || parts.path == "/pair/"
+         }
+ 
+-- 
+2.53.0
+
