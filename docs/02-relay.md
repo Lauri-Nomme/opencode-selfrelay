@@ -133,11 +133,26 @@ Key environment (see `k8s/relay/20-deployment.yaml`):
 ## Point OpenCode at it
 
 ```bash
-opencode service set env OPENTUNNEL_API https://relay.example.com
+export OPENTUNNEL_API=https://relay.example.com
+opencode service set env OPENTUNNEL_API "$OPENTUNNEL_API"
 opencode service set remote true
-opencode service start
+opencode service restart
 opencode pair --remote
 ```
+
+Three traps, all observed:
+
+1. **The tunnel identity is device-global and relay-agnostic.** It lives in
+   `~/.local/share/opentunnel/default/` (`tunnel.json`, token, key, certificate).
+   `ensure()` reuses it without checking which relay issued it, so a profile
+   created against `opentunnel.xyz` keeps producing `https://<route>.<id>.opentunnel.xyz`
+   URLs even after `OPENTUNNEL_API` is set. Delete the profile when switching
+   relays: `rm -rf ~/.local/share/opentunnel/default`.
+2. **`pair --remote` prints whatever the service's tunnel is.** If the service
+   started without the variable, the URL is on Anomaly's relay. Export it in the
+   shell that (re)starts the service, so the child inherits it; `service set env`
+   alone was not honoured by the running v2.4.1 service.
+3. Re-pairing is required after the switch: the old link points at the old relay.
 
 This uses the SDK's env fallback (`OpenTunnelClient.layer()` reads
 `process.env.OPENTUNNEL_API`); upstream closed the request for a first-class relay
