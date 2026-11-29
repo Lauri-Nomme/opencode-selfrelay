@@ -12,11 +12,11 @@ PUSH=1
 [[ "${1:-}" == "--no-push" ]] && PUSH=0
 
 echo "building $IMG:$SHA"
-nerdctl build -t "$IMG:$SHA" -t "$IMG:latest" "$ROOT/notify-relay"
+${NERDCTL:-sudo nerdctl} build -t "$IMG:$SHA" -t "$IMG:latest" "$ROOT/notify-relay"
 
 if (( PUSH )); then
-  nerdctl push "$IMG:$SHA"
-  nerdctl push "$IMG:latest"
+  ${NERDCTL:-sudo nerdctl} push "$IMG:$SHA"
+  ${NERDCTL:-sudo nerdctl} push "$IMG:latest"
 fi
 
 echo

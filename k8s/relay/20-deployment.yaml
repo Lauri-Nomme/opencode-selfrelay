@@ -123,6 +123,7 @@ spec:
                 secretKeyRef:
                   name: relay
                   key: ACME_ACCOUNT_KEY_JWK
+                  optional: true
             - name: CLOUDFLARE_ZONE_ID
               valueFrom:
                 secretKeyRef:

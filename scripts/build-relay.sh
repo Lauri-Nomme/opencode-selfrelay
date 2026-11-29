@@ -16,19 +16,20 @@ if [[ ! -d "$SRC/.git" ]]; then
   git clone https://github.com/anomalyco/opentunnel "$SRC"
 fi
 
-git -C "$SRC" fetch --quiet origin master
+BRANCH="${OPENTUNNEL_BRANCH:-dev}"
+git -C "$SRC" fetch --quiet origin "$BRANCH"
 git -C "$SRC" checkout --quiet FETCH_HEAD
 SHA="$(git -C "$SRC" rev-parse --short HEAD)"
 
 echo "building $IMG:$SHA from $SRC @ $SHA"
-nerdctl build \
+${NERDCTL:-sudo nerdctl} build \
   --label "org.opencontainers.image.revision=$SHA" \
   --label "org.opencontainers.image.source=https://github.com/anomalyco/opentunnel" \
   -t "$IMG:$SHA" -t "$IMG:latest" "$SRC"
 
 if (( PUSH )); then
-  nerdctl push "$IMG:$SHA"
-  nerdctl push "$IMG:latest"
+  ${NERDCTL:-sudo nerdctl} push "$IMG:$SHA"
+  ${NERDCTL:-sudo nerdctl} push "$IMG:latest"
 fi
 
 echo
