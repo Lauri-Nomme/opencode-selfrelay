@@ -86,3 +86,28 @@ uninstall one of them first. Play publishing is out of scope.
   `opencode-voice-logs.anomalyco.workers.dev`. Unchanged; keep Developer Mode off.
 - **Nothing else**: sessions, pairing, notifications and voice all go to your own
   server or to the model provider you configured on it.
+
+## Verified build (2026-11-29)
+
+Built and installed on the API 34 emulator on this host:
+
+```bash
+sudo apt-get install -y openjdk-17-jdk-headless        # the project targets Java 17
+# SDK: platform 37.1 + build-tools 37.0.0 (AGP 9.4, compileSdk 37.1)
+sdkmanager "platforms;android-37.1" "build-tools;37.0.0"
+ANDROID_HOME=$HOME/android-sdk ./gradlew :app:assembleDebug
+adb install -r -g app/build/outputs/apk/debug/app-debug.apk
+```
+
+The AVD is `tuya` (android-34, google_apis, x86_64) under `~/.android/avd`,
+started with:
+
+```bash
+$HOME/android-sdk/emulator/emulator -avd tuya -no-window -no-audio -no-boot-anim \
+  -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 8192 -no-metrics
+```
+
+Debug builds carry `applicationIdSuffix = ".debug"`, so the installed package is
+`ai.opencode.mobilecode.debug`. That does not affect token minting (the Firebase
+API key is unrestricted); it only matters if you later restrict the key to
+package + SHA-1, where both packages must be listed.

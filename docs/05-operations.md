@@ -102,5 +102,8 @@ Push has nothing to back up: the sealed callback URL is the registration.
 | 2026-11-29 | SNI router: `loljews.com` 200, `dav.loljews.com` 401 (its auth), `umsaywsjuo.dev` 200, real client IP restored via PROXY | pass |
 | 2026-11-29 | relay end-to-end: client provisioned `m4qd2xnpcqmn.relay.example.com`, bridge to a local server, `curl --cacert <CA>` returned the body | pass |
 | 2026-11-29 | notify: `/health` and `/v2/register` on `notify.example.com` | pass (FCM send still unproven — dummy key) |
-| — | Android fork compile | **not yet** — no SDK on this host |
-| — | push to a real phone | **not yet** — needs Firebase project + app build |
+| 2026-11-29 | FCM v1 + service account probe (`scripts/fcm-check.mjs`): token 200, `messages:send` with a bogus token → 400 INVALID_ARGUMENT | API enabled and credentials valid (a disabled API answers 403 SERVICE_DISABLED) |
+| 2026-11-29 | Android fork compiled (JDK 17 + SDK 37.1), installed on the API 34 AVD, paired through `relay` over public TLS with the CA anchor | pass: sessions from the laptop loaded in the app |
+| 2026-11-29 | Notifications enabled in the app: FCM token minted and `POST /v2/register` reached the relay (`register <ref> ok`) | pass |
+| — | relay → FCM → device push | **not yet** — needs the notify plugin on the server and a finished run |
+| — | push to a physical phone | **not yet** |
