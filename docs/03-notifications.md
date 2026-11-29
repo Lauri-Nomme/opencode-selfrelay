@@ -113,3 +113,25 @@ certificate and the router exception.
 
 No database: the sealed URL is the registration, so there is nothing to leak, back up
 or enumerate.
+
+## The server-side plugin must allow our relay origin
+
+The push path on the OpenCode server is a plugin (`opencode-mobile-notifications`,
+plugin id `opencode-notify-callback`). It validates the phone's callback URL against
+a relay allowlist that defaults to Anomaly's worker only, so a self-hosted
+registration is rejected with HTTP 400 (`POST /api/rpc/mobile-notifications/pair`).
+
+Install it and widen the allowlist in `~/.config/opencode/opencode.json`:
+
+```json
+"plugins": [
+  "/path/to/existing/plugin",
+  { "package": "opencode-mobile-notifications",
+    "options": { "relayOrigins": ["https://notify.example.com"] } }
+]
+```
+
+(`opencode plugin add opencode-mobile-notifications` adds the plain string; replace it
+with the object above.) The plugin also supports `allowHTTP`, `timeoutMs`,
+`titleLimit` and `generate` options. The server reloads config on its own; verify with
+`curl -u opencode:<pw> http://127.0.0.1:49374/api/plugin` — the id must be `active`.

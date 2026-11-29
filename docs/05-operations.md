@@ -7,7 +7,7 @@
 | `opentunnel/relay` | 2/2 Running, image `registry.example.org/opentunnel/relay:f03dca0` (upstream `f03dca0`), NodePort `30443` |
 | relay issuer | `ISSUER=local`; CA in MySQL `meta.test_ca`; apex from Secret `relay-apex-tls` (public `*.example.com`) |
 | relay DNS | `relay` + `*.relay` → `203.0.113.10` (wildcard records, dnsserver patched) |
-| `opentunnel/relay` MySQL | sidecar, PVC `opentunnel-mysql` (10 GiB, local-path), database `opentunnel` |
+| `opentunnel/relay` MySQL | sidecar, PVC `opentunnel-mysql` (10 GiB, local-path), 2 GiB limit (1 GiB OOM-killed it once under node pressure) |
 | `notify/notify-relay` | 1/1 Running, image `…/notify-relay:2d574a1`, NodePort `30480`, `BASE_URL=https://notify.example.com` (**dummy FCM key**) |
 | nginx | stream router on `203.0.113.10:443`; four sites on `127.0.0.1:8443` with PROXY protocol; `notify.example.com` vhost on `.220` |
 | dnsserver | patched (wildcard records), tested, hardened LTO build deployed |
@@ -105,5 +105,6 @@ Push has nothing to back up: the sealed callback URL is the registration.
 | 2026-11-29 | FCM v1 + service account probe (`scripts/fcm-check.mjs`): token 200, `messages:send` with a bogus token → 400 INVALID_ARGUMENT | API enabled and credentials valid (a disabled API answers 403 SERVICE_DISABLED) |
 | 2026-11-29 | Android fork compiled (JDK 17 + SDK 37.1), installed on the API 34 AVD, paired through `relay` over public TLS with the CA anchor | pass: sessions from the laptop loaded in the app |
 | 2026-11-29 | Notifications enabled in the app: FCM token minted and `POST /v2/register` reached the relay (`register <ref> ok`) | pass |
-| — | relay → FCM → device push | **not yet** — needs the notify plugin on the server and a finished run |
+| 2026-11-29 | notify plugin installed, `relayOrigins` set to `https://notify.example.com`; pairing accepted and a finished run produced `notify <ref> ok` twice at the relay (FCM accepted the message) | pass |
+| — | push surfacing on the emulator | not observed (GCM heartbeat/retry only); verify on a physical phone |
 | — | push to a physical phone | **not yet** |

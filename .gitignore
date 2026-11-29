@@ -9,3 +9,4 @@ notify-relay/node_modules/
 notify-relay/dist/
 android/work/
 *.tgz
+out/

@@ -111,3 +111,25 @@ Debug builds carry `applicationIdSuffix = ".debug"`, so the installed package is
 `ai.opencode.mobilecode.debug`. That does not affect token minting (the Firebase
 API key is unrestricted); it only matters if you later restrict the key to
 package + SHA-1, where both packages must be listed.
+
+
+## Debug vs release size
+
+| Build | APK | Notes |
+| --- | --- | --- |
+| `:app:assembleDebug` | 144 MB | JIT-friendly, no R8, debug tooling, `applicationIdSuffix = .debug` |
+| `:app:assembleRelease` | 71 MB unsigned / 71 MB signed | R8 + resource shrinking, no debug tooling |
+
+The release variant is unsigned by design (CI signs it with the Play upload key), so
+for sideloading sign it locally with the debug keystore:
+
+```bash
+~/android-sdk/build-tools/37.0.0/apksigner sign \
+  --ks ~/.android/debug.keystore --ks-pass pass:android --key-pass pass:android \
+  --ks-key-alias androiddebugkey --out app-release-signed.apk \
+  app/build/outputs/apk/release/app-release-unsigned.apk
+```
+
+Install that on the phone: half the size, and its `applicationId`
+(`ai.opencode.mobilecode`) matches the Firebase app exactly. Installing it replaces
+the official Play app (same package, different signing key).

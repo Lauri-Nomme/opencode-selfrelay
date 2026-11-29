@@ -67,8 +67,10 @@ spec:
             requests:
               cpu: 50m
               memory: 256Mi
+            # 1Gi was not enough for MySQL 8.4's startup peak (performance_schema plus
+            # the 128M buffer pool): the cgroup OOM-killed it whenever the node was busy.
             limits:
-              memory: 1Gi
+              memory: 2Gi
           volumeMounts:
             - name: mysql-data
               mountPath: /var/lib/mysql
