@@ -1,3 +1,8 @@
+# Self-hosted OpenCode push relay. Ordinary HTTPS vhost on 203.0.113.11; the
+# tunnel relay owns 203.0.113.10:443 and is never reached by this name.
+#
+# Certificate: the existing *.example.com lineage — notify is one label,
+# so no separate certificate or ACME order is involved.
 map $http_upgrade $connection_upgrade {
   default upgrade;
   '' close;
@@ -10,12 +15,12 @@ upstream notify_relay {
 server {
   listen 203.0.113.11:443 ssl;
   http2 on;
-  server_name notify.example.org;
+  server_name notify.example.com;
 
-  ssl_certificate     /etc/letsencrypt/live/example.org/fullchain.pem;
-  ssl_certificate_key /etc/letsencrypt/live/example.org/privkey.pem;
+  ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+  ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
 
-  # Callback paths are bearer capabilities: a sealed FCM token and ref. Never log them.
+  # Callback paths are bearer capabilities (sealed FCM token + ref). Never log them.
   access_log off;
   client_max_body_size 16k;
   proxy_read_timeout 15s;

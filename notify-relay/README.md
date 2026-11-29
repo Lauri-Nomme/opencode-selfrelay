@@ -2,7 +2,7 @@
 
 The push relay the forked Android app registers with. Deployed as
 `registry.example.org/opentunnel/notify-relay`, namespace `notify`, behind the host
-nginx at `notify.example.org`.
+nginx at `notify.example.com`.
 
 ## Run locally
 
@@ -29,7 +29,7 @@ See `../docs/03-notifications.md`. Summary:
 
 | Name | Meaning |
 | --- | --- |
-| `BASE_URL` | public origin, must be `https://notify.example.org` in production |
+| `BASE_URL` | public origin, must be `https://notify.example.com` in production |
 | `SEAL_SECRET` | 32 random bytes, base64; rotating it invalidates all callbacks |
 | `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY` | Firebase service account |
 | `TTL_DAYS` | callback lifetime, default 30 |

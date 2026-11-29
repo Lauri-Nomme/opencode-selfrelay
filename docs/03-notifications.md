@@ -1,29 +1,26 @@
 # 03 — The notification path
 
-Replaces `https://opencode-notify-relay.anomalyco.workers.dev` (a Cloudflare Worker
-Anomaly runs). The contract below is what the OpenCode Android app and the OpenCode
-server already speak; nothing on the server side changes, and the app needs one
-constant retargeted (plus a Firebase project).
+Replaces `https://opencode-notify-relay.anomalyco.workers.dev`. Served at
+`https://notify.example.com`: an ordinary nginx vhost on
+`203.0.113.11:443`, covered by the existing `*.example.com` certificate, so
+no new certificate and no ACME order are involved.
 
 ## Who talks to whom
 
 ```
-phone app ──POST /v2/register──►  notify.example.org   (this repo)
-   ▲                                  │ seal {token, env, ref}
-   │ {callbackURL, expiresAt}         ▼
-   │                          https://notify.example.org/v2/notify/<sealed>
+phone ──POST /v2/register──► notify.example.com   (this repo)
+   ▲                              │ seal {token, env, ref}
+   │ {callbackURL, expiresAt}     ▼
+   │                       https://notify.example.com/v2/notify/<sealed>
    │
-   └── hands callbackURL to its own OpenCode server (pairNotificationPreview)
-                       │
+   └── hands callbackURL to its own OpenCode server
                        └── on run end: POST {box} | {box, silent}
 ```
 
-`box` is produced by the **OpenCode server**, not by the phone: AES-256-GCM under a
-key derived from P-256 ECDH between the server keypair and the phone keypair (HKDF,
-salt = `ref`, info = `OpenCode mobile notifications v2`,
-`packages/core/src/push/crypto.ts`). The relay is a courier for that ciphertext.
+`box` comes from the **OpenCode server** (AES-256-GCM under a P-256 ECDH key shared
+with the phone); the relay is a courier.
 
-## Wire contract (verified against app + server source)
+## Wire contract (from app and server source)
 
 ### `POST /v2/register`
 
@@ -31,119 +28,88 @@ salt = `ref`, info = `OpenCode mobile notifications v2`,
 {"token": "<FCM registration token>", "environment": "fcm", "ref": "<uuid4 lowercase>"}
 ```
 
-Answers `200`:
+`200`:
 
 ```json
-{"callbackURL": "https://notify.example.org/v2/notify/<sealed>", "expiresAt": "2026-12-29T12:00:00.000Z"}
+{"callbackURL": "https://notify.example.com/v2/notify/<sealed>",
+ "expiresAt": "2026-12-29T12:00:00.000Z"}
 ```
 
-The app's validators (`SessionNotifications.isEncryptedCallback`) require:
-
-- `https`, same host **and port** as its compiled `RELAY_URL`
-- no userinfo, query or fragment
-- path exactly `/v2/notify/<sealed>`, `sealed` in `[A-Za-z0-9_-]{1,1024}`
-- `expiresAt` in the future (ISO 8601, milliseconds accepted)
-- redirects are **not** followed; the call times out after 3 s and fails open
-
-Anything else and the phone simply sends without notifications — never an error to
-the user.
+The app requires: https, same host **and port** as its compiled `RELAY_URL`, no
+userinfo/query/fragment, path exactly `/v2/notify/<sealed>` with `sealed` in
+`[A-Za-z0-9_-]{1,1024}`, a future `expiresAt`, no redirects followed, 3 s timeout,
+fails open (sends without notifications on any error).
 
 ### `POST /v2/notify/:sealed`
 
-```json
-{"box": "<base64 nonce|ct|tag>"}
-{"box": "<base64>", "silent": true}
-```
+`{box}` or `{box, silent}`. `404`/`410` makes the OpenCode server forget the device;
+any 2xx counts as delivered.
 
-- `404` or `410` makes the OpenCode server forget the device
-  (`push/sender.ts` → `list.removeGone`).
-- Any `2xx` counts as delivered. `429`/`5xx` are retried by the server's HTTP client
-  handling; keep the body small and the handler fast.
-- The box is at most 2700 bytes of plaintext; base64 inflates it, so allow ~4 KiB.
-
-The relay turns this into an FCM HTTP v1 data message:
+The relay sends an FCM HTTP v1 data message:
 
 ```json
-{"message": {
-  "token": "<from sealed>",
-  "data": {"opencode": "{\"v\":2,\"ref\":\"…\",\"box\":\"…\"}"},
-  "android": {"priority": "HIGH", "ttl": "3600s", "collapse_key": "<ref>"}
-}}
+{"message":{"token":"…","data":{"opencode":"{\"v\":2,\"ref\":\"…\",\"box\":\"…\"}"},
+ "android":{"priority":"HIGH","ttl":"3600s","collapse_key":"<ref>"}}}
 ```
 
-`NotificationContent` requires `v` to be the **number** 2 and reads only `ref` and
-`box`; everything else is ignored, so a presentation field can never influence what
-is shown. `silent` has no FCM equivalent (data-only messages never raise a system
-notification); the relay accepts and ignores it. `collapse_key` per `ref` replaces
-older notifications of the same server instead of stacking them.
+`NotificationContent` requires `v` to be the number 2 and reads only `ref` and `box`.
+`silent` has no FCM equivalent (data messages never raise a system notification) and
+is ignored.
 
-### Crypto of the sealed callback
+### Sealed callback
 
-`sealed` = base64url(`nonce(12) | AES-256-GCM(secret, AAD="opencode-notify-v2")`),
-plaintext `{"t": <fcm token>, "e": "fcm", "r": <ref>, "x": <expiry ms>}`.
+`sealed` = base64url(`nonce|AES-256-GCM(SEAL_SECRET, AAD="opencode-notify-v2")`),
+plaintext `{"t":token,"e":"fcm","r":ref,"x":expiry_ms}`.
 
-- `SEAL_SECRET` is 32 random bytes, base64, in a k8s Secret.
-- The path is a bearer capability: whoever has it can push to that phone. That is
-  why it expires (30 days), why the app re-mints before reuse, and why the relay
-  must never log the path, the token or the box.
-- Rotating `SEAL_SECRET` invalidates every outstanding callback; phones re-register
-  on their next send (they retry a failed mint after 60 s).
+The path is a bearer capability: keep `SEAL_SECRET` secret, never log the path, and
+keep the 30-day expiry. Rotating the secret invalidates outstanding callbacks; phones
+re-mint on their next send.
 
 ## FCM credentials
 
-The relay needs a Firebase service account with the *Firebase Cloud Messaging API*
-enabled, and the **forked app must be built against the same Firebase project**
-(otherwise the token belongs to another sender and FCM answers `SENDER_ID_MISMATCH`).
-
-1. Firebase console → create project `selfrelay-demo` (or reuse one).
-2. Add an Android app with package `ai.opencode.mobilecode` (the fork keeps it; if
-   you change `applicationId`, use that instead).
-3. Project settings → Service accounts → generate a private key (JSON).
-4. Put `project_id`, `client_email`, `private_key` into the `notify` Secret.
-
-The fork does not use the `google-services` Gradle plugin; it ships the four string
-resources Firebase reads at init (`google_app_id`, `gcm_defaultSenderId`,
-`google_api_key`, `project_id`), which keeps the patch to the app small and avoids
-a `google-services.json` in the build.
+1. Firebase project → add an Android app with package `ai.opencode.mobilecode` (the
+   fork keeps upstream's `applicationId`; change both if you want the fork to install
+   beside the official app).
+2. Project settings → Service accounts → new private key (JSON).
+3. `k8s/notify` Secret: `FCM_PROJECT_ID`, `FCM_CLIENT_EMAIL`, `FCM_PRIVATE_KEY`, plus
+   `SEAL_SECRET` and `BASE_URL=https://notify.example.com`.
+4. The fork ships the matching `google_app_id` / `gcm_defaultSenderId` /
+   `google_api_key` / `project_id` resources; a token from another project yields
+   `SENDER_ID_MISMATCH`, which the relay answers as `410` and the server drops.
 
 ## What the relay sees
 
 | Sees | Does not see |
 | --- | --- |
-| FCM token, `ref`, platform, timestamps, box length | keys, titles, bodies, session ids, file names |
-| phone IP (via nginx `X-Forwarded-For`, if logged) | which project/repo the session touched |
+| FCM token, `ref`, platform, timestamps, ciphertext length | keys, titles, bodies, session ids, file names |
+| phone IP (nginx, if it logged; the vhost has `access_log off`) | which project or repo a session touched |
 
-Google additionally sees the FCM token, the device, and the ciphertext.
+Google additionally sees the token, the device and the ciphertext.
+
+## Hostname choice
+
+`notify.example.com` (this design) versus the alternatives:
+
+| Option | Certificate | SNI router | Verdict |
+| --- | --- | --- | --- |
+| `notify.example.com` | covered by the existing `*.example.com` (one label) | outside the `relay` suffix, so the default branch handles it with no exception | **chosen** |
+| `notify.relay.example.com` | two labels → needs a new `*.relay` certificate or a single-name order | one label under `relay`, i.e. inside the relay's SNI rule, so the router would need an explicit exclusion | rejected: a certificate and a special case, for a name |
+| `notify.example.org` | already existed | outside the suffix | rejected: keeps a second public domain for one service |
+
+The simplification is real: one name outside the tunnel namespace removes both the
+certificate and the router exception.
 
 ## Implementation notes
 
 `notify-relay/src/index.ts`, no dependencies (Bun + `node:crypto` + `fetch`):
 
-- `POST /v2/register` — validates token/ref/environment, seals, returns the URL.
-- `POST /v2/notify/:sealed` — unseals, rejects expired, sends FCM, maps FCM
-  `UNREGISTERED`/`INVALID_ARGUMENT` to `410`.
-- `GET /health` — liveness for the k8s probes.
-- Token bucket per IP on both routes (in-memory; one replica, so it is exact).
-- OAuth2 token for FCM cached in memory, refreshed 5 min before expiry.
+- `POST /v2/register` validates token/ref/environment, seals, returns the URL;
+- `POST /v2/notify/:sealed` unseals, rejects expired, sends FCM, maps `UNREGISTERED`
+  and `INVALID_ARGUMENT` to `410`, auth/quota problems to `502` (never makes the server
+  drop a device for our own misconfiguration);
+- `GET /health`;
+- token buckets per IP, one replica so they are exact;
+- OAuth2 token for FCM cached in memory.
 
-Deploy with `k8s/notify/`, expose through the host nginx
-(`nginx/notify.example.org`), then set the fork's `RELAY_URL` to
-`https://notify.example.org` and rebuild.
-
-## Verifying without a phone
-
-```bash
-# register (fake but well-formed FCM token)
-curl -s https://notify.example.org/v2/register -H 'content-type: application/json' \
-  -d '{"token":"'"$(openssl rand -hex 80)"'","environment":"fcm","ref":"'"$(uuidgen | tr A-Z a-z)"'"}'
-
-# notify with a garbage box: expect 200 if the token is real, 410 if FCM rejects it
-curl -s -o /dev/null -w '%{http_code}\n' -X POST "https://notify.example.org/v2/notify/<sealed>" \
-  -H 'content-type: application/json' -d '{"box":"AAAA"}'
-
-# health
-curl -s https://notify.example.org/health
-```
-
-A full end-to-end test needs a real FCM token, i.e. the forked app installed on the
-phone with notifications enabled.
+No database: the sealed URL is the registration, so there is nothing to leak, back up
+or enumerate.

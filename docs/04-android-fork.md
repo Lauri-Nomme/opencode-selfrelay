@@ -1,68 +1,88 @@
 # 04 — The Android fork
 
-Fork: https://github.com/YOURNAME/opencode-android, branch `selfrelay`
-(one commit on `dev`).
+Fork: **https://github.com/YOURNAME/opencode-android**, branch `selfrelay`, two
+commits on `anomalyco/opencode-android@dev`. Patches in `android/patches/`.
 
-## Why a fork is needed at all
+## Why a fork is needed
 
-The tunnel is fully runtime-configured: the app learns the tunnel URL from the QR
-code, the pasted pairing code, or the manual host field, and the relay is just
-whatever answers. Nothing in the app mentions `opentunnel.xyz`. So the tunnel needs
-*no* app change.
+The tunnel itself is runtime-configured: the app learns the tunnel URL from the QR
+code, the pairing code or the manual host field, and it never mentions
+`opentunnel.xyz`. Only three things are compiled in:
 
-Two things do:
+1. `SessionNotifications.RELAY_URL` — a `const val` pointing at Anomaly's Worker. The
+   app only accepts a callback URL on that exact host and port.
+2. `OpenCodePairingLink.isPairPage` — accepts `https://opencode.ai/pair#…` links
+   (cosmetic for us, but it is the same class of constant).
+3. The TLS trust anchors. The relay signs tunnel hostnames with its own CA, so the app
+   must trust that CA for `relay.example.com` and its subdomains.
 
-1. `SessionNotifications.RELAY_URL` — a `const val` pointing at Anomaly's Cloudflare
-   Worker. The app only accepts a callback URL on that exact host *and port*, so
-   without the change our `notify.example.org` callback is discarded and the app sends
-   without notifications.
-2. `OpenCodePairingLink.isPairPage` — accepts `https://opencode.ai/pair#…` links.
-   Cosmetic for us (our `pair --remote` prints JSON/links, not a pair page), but a
-   one-line change keeps the fork coherent.
+## The two commits
 
-Plus we ship Firebase config as resources, because upstream ships none.
+| Commit | Files | What |
+| --- | --- | --- |
+| `feat(selfrelay): source relay hosts from SelfRelayConfig` | new `core/.../selfrelay/SelfRelayConfig.kt`, `SessionNotifications.kt`, `OpenCodePairingLink.kt`, new `app/src/main/res/values/selfrelay.xml` | relay origin and pair host come from one object whose defaults are the upstream values; Firebase strings ship empty (no Firebase app → notifications off) |
+| `feat(selfrelay): trust the self-hosted relay CA for tunnel hostnames` | `app/src/main/res/xml/network_security_config.xml`, new `app/src/main/res/raw/relay_ca.pem` | a `domain-config` for `relay.example.com` (`includeSubdomains`) trusting the system anchors plus our CA |
 
-## The change (see `android/README.md` for the full table)
+No Gradle changes, no `google-services.json`, no new dependency, same `applicationId`.
 
-- new `SelfRelayConfig` object in `:core`, defaults = upstream values
-- `RELAY_URL` and the pair-host check read from it
-- new `selfrelay.xml` with the four Firebase strings, empty by default
+## Retargeting is data, not code
 
-That is 4 files, 2 of them new, zero Gradle changes.
+`android/selfrelay.env` (gitignored) holds:
 
-## Why this shape survives upstream churn
+```
+NOTIFY_URL=https://notify.example.com
+TUNNEL_DOMAIN=relay.example.com
+RELAY_CA_FILE=/path/to/relay-ca.pem
+FIREBASE_APP_ID=… FIREBASE_SENDER_ID=… FIREBASE_API_KEY=… FIREBASE_PROJECT_ID=…
+```
 
-- The new files never conflict: upstream does not have them.
-- The two wiring edits are one line each, in code that rarely changes. When it does
-  change, `scripts/android-sync.sh` fails *before* pushing, because it asserts both
-  that upstream still has the anchors (`const val RELAY_URL`, `fun isPairPage`) and
-  that the wiring survived the rebase.
+`scripts/android-retarget.sh` rewrites exactly three files (`SelfRelayConfig.kt`,
+`selfrelay.xml`, `network_security_config.xml`) and copies the CA to
+`res/raw/relay_ca.pem`. It refuses a non-https relay, a malformed domain, a CA that
+is not a PEM certificate, and a half-filled Firebase block (all four values or none).
+A retarget diff is 6 lines.
 
-The failure mode this avoids is the nasty one: a rebase that applies cleanly, drops
-the patch silently, and produces a build that talks to Anomaly again. Assertions
-turn that into a red script.
+Extracting the CA:
 
-## Retargeting
+```bash
+kubectl -n opentunnel exec deploy/relay -c mysql -- sh -c \
+  'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --raw -N -B -e \
+   "select value from opentunnel.meta where name=\"test_ca\""' \
+  | sed -n '/BEGIN CERTIFICATE/,$p' > relay-ca.pem
+```
 
-`android/selfrelay.env` (gitignored) holds `NOTIFY_URL`, `PAIR_HOST` and the four
-Firebase values. `scripts/android-retarget.sh` rewrites only `SelfRelayConfig.kt`
-and `selfrelay.xml` — so retargeting is a data change, not a code change, and the
-working tree diff of a retarget is 6 lines.
+## Updating to a new upstream version
 
-Switching to a different deployment later (new domain, new Firebase project) is
-therefore: edit env → run retarget → rebuild → done. No patch surgery.
+```bash
+scripts/android-sync.sh ~/dev/opencode-android-selfrelay --push --regen
+```
 
-## Version pinning
+1. `git fetch upstream dev`
+2. Asserts upstream still has `const val RELAY_URL` and `fun isPairPage` — if a
+   refactor moved them, the rebase would "succeed" while silently un-retargeting the
+   build, so this fails first.
+3. `git rebase upstream/dev`
+4. Asserts the wiring survived, re-applies `selfrelay.env`, optionally regenerates the
+   patches, force-pushes with `--force-with-lease`.
 
-The fork branch must be pushed with the upstream SHA it was built on. `git log
-upstream/dev..HEAD` after a sync shows exactly one commit; the merge-base is the
-upstream version the fork tracks. Record the built SHA in the release notes when
-you produce an APK.
+## Build
 
-## Build verification status
+Needs JDK 21 and the Android SDK (compileSdk as upstream declares). **Not compiled on
+this host yet** — `/usr/lib/android-sdk` has only `build-tools` and `platform-tools`.
+First build:
 
-The patch is reviewed against upstream `a99673e` (2026-11-28) but **not compiled
-here** — this machine has no Android SDK (`/usr/lib/android-sdk` has only
-`build-tools` and `platform-tools`, no platforms). First build on a machine with the
-SDK, then record the result in `docs/05-operations.md`. Until then treat the fork as
-untested code, not as a release.
+```bash
+cd ~/dev/opencode-android-selfrelay
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Installing over the official app replaces it (same package, different signing key);
+uninstall one of them first. Play publishing is out of scope.
+
+## What still talks to Anomaly
+
+- **Developer Mode** uploads (voice logs, problem reports) →
+  `opencode-voice-logs.anomalyco.workers.dev`. Unchanged; keep Developer Mode off.
+- **Nothing else**: sessions, pairing, notifications and voice all go to your own
+  server or to the model provider you configured on it.

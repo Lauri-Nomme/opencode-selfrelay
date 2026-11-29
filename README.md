@@ -1,57 +1,73 @@
 # opencodeselfrelay
 
-Self-hosted replacement for the two Anomaly-operated services that the OpenCode V2
-mobile app depends on:
+Self-hosted replacement for the two Anomaly-operated services the OpenCode V2 mobile
+app depends on. Everything runs on this host and in this cluster; no third party
+sees tunnel traffic, and no new certificates or ACME orders are involved.
 
-| Anomaly service | Replaced by | Status |
+| Anomaly service | Replaced by | Where |
 | --- | --- | --- |
-| `*.opentunnel.xyz` relay (`opencode pair --remote`) | `opentunnel-server` in namespace `opentunnel`, public TLS on `203.0.113.10:443` | **deployed** (image `f03dca0`), running on the local test issuer; needs ZeroSSL EAB + DNS-01 credentials and the IP cutover before it is public |
-| `opencode-notify-relay.anomalyco.workers.dev` (push) | `notify-relay` in namespace `notify`, behind `notify.example.org` | **deployed** and reachable through nginx; needs a real FCM service account (currently a dummy key) |
-| `opencode-voice-logs.anomalyco.workers.dev` (Developer Mode uploads) | not replaced — Developer Mode stays off | n/a |
-| opencode.ai model catalog / update check | unchanged (public data, no session content) | n/a |
+| `*.opentunnel.xyz` relay (`opencode pair --remote`) | `opentunnel-server` + MySQL, NodePort 30443 | `relay.example.com`, raw TLS on `203.0.113.10:443` |
+| `opencode-notify-relay.anomalyco.workers.dev` | `notify-relay` (Bun, stateless), NodePort 30480 | `notify.example.com` (nginx vhost) |
+| `opencode-voice-logs.anomalyco.workers.dev` | not replaced — Developer Mode stays off | n/a |
+| model catalog / update check | unchanged (public data) | n/a |
 
-The Android app is forked so its relay URL and Firebase project are build inputs
-instead of compiled constants (`android/`). The iOS app is closed source and stays
-on Anomaly's relay.
+## The shape of it
 
-## What stays the same (and why that is safe)
+```
+                        203.0.113.10:443
+                                │
+                    nginx stream, ssl_preread
+                    │                        │
+   *.relay / relay            everything else (incl. notify)
+                    │                        │
+        relay pod :8443                 nginx http :8443 (loopback)
+        + MySQL sidecar                 existing sites, unchanged
+                    │
+        bridge WebSocket → laptop (opencode serve, terminates TLS)
+```
 
-The tunnel is a blind TLS relay. The OpenCode server's P-256 key never leaves the
-machine, TLS terminates inside the `opencode` process, and the relay only routes by
-SNI and copies ciphertext. Moving the relay from Anomaly to this cluster changes
-*who* sees metadata (visitor IPs, timing, byte counts, route names), not *whether*
-content is readable — it was never readable by the relay.
-
-Push is different: the payload is already end-to-end encrypted to the phone
-(AES-256-GCM, key from P-256 ECDH), so the relay only ever holds the FCM token, the
-`ref`, and an opaque box. Replacing it removes the third party, it does not change
-the guarantee.
+- **No ACME, no new certificate.** `relay` and `notify` are each one label under
+  `example.com`, so the existing `*.example.com` lineage covers both.
+  Per-tunnel certificates cannot come from a wildcard (the private key would have to
+  be on every client), so the relay signs them with its own CA and the forked app
+  trusts that CA.
+- **No DNS wildcard certificate order.** The zone itself now supports wildcard
+  *records* (`*.relay` → the relay IP); that is a patch to the local `dnsserver`,
+  with unit and integration tests and a hardened release build.
+- **Sites keep their public IP, DNS and certificates.** The only change on the host
+  is that four vhosts listen on `127.0.0.1:8443` behind the SNI router, receiving the
+  real client address through PROXY protocol.
 
 ## Layout
 
 ```
-docs/           architecture, relay, notifications, android fork, operations
-k8s/relay/      opentunnel-server + MySQL sidecar
-k8s/notify/     push relay
-notify-relay/   the push relay itself (Bun/TypeScript)
-nginx/          host nginx vhost for the push relay (+ notes on the raw-TLS path)
-scripts/        build/push, deploy, the .178:443 cutover, android sync
-android/        fork notes and the upstream-rebasing patch
+docs/           architecture, relay, notifications, android, operations, decisions
+k8s/relay/      opentunnel-server + MySQL sidecar, NodePort 30443
+k8s/notify/     push relay, NodePort 30480
+nginx/          the stream router, the realip snippet, the notify vhost
+notify-relay/   the push relay itself (Bun, no dependencies, no database)
+scripts/        build/push, deploy, smoke test, android retarget/sync
+android/        fork notes, retarget env template, upstream-rebasing patches
 ```
 
 ## Read in this order
 
-1. `docs/01-architecture.md` — what talks to what, and what each hop can see.
-2. `docs/02-relay.md` — free the public IP, DNS-01, MySQL, deploy, cut over.
-3. `docs/03-notifications.md` — wire contract and the FCM sender.
-4. `docs/04-android-fork.md` — fork, retarget, and upstream sync.
-5. `docs/05-operations.md` — deploy, verify, rotate, roll back, troubleshoot.
-6. `docs/06-decisions.md` — why this shape and what was rejected.
+1. `docs/01-architecture.md` — what talks to what and what each hop can see.
+2. `docs/02-relay.md` — the tunnel: certs, CA, DNS, SNI router, deployment.
+3. `docs/03-notifications.md` — push wire contract and the FCM sender.
+4. `docs/04-android-fork.md` — the two patches, retargeting, upstream sync.
+5. `docs/05-operations.md` — deploy, verify, rotate, back up, roll back.
+6. `docs/06-decisions.md` — every choice with its alternatives and trade-offs.
+7. `docs/07-dnsserver.md` — the wildcard-record patch, its tests and its build.
 
-## Conventions
+## Status
 
-Same as the other `~/dev/*k8s` projects: one namespace per service, numbered
-manifests applied with `sudo kubectl apply -f`, images built with `nerdctl` and
-pushed to `registry.example.org`, public ingress through the host nginx in
-`/etc/nginx/sites-enabled` — except the tunnel, which needs raw TLS on its own
-public IP and therefore bypasses nginx entirely.
+| Piece | State |
+| --- | --- |
+| relay | deployed (`relay:f03dca0`), apex on the public wildcard cert, end-to-end tunnel verified |
+| private CA | generated and stored in MySQL (`meta.test_ca`); one tunnel verified against it |
+| notify | deployed, `https://notify.example.com/health` and `/v2/register` verified |
+| dnsserver | patched, tested, hardened build deployed; `relay`, `*.relay`, `notify` resolve |
+| nginx | SNI router live, all previously served sites verified unchanged |
+| Android fork | 2 commits pushed on `selfrelay`; **not compiled yet** (no Android SDK on this host) |
+| push to a real phone | pending Firebase project + app build |

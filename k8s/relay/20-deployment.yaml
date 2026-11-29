@@ -88,18 +88,19 @@ spec:
               value: 0.0.0.0:8443
             - name: HTTP_LISTEN
               value: "off"
+            # nginx stream fronts :443 and sends a PROXY header, so visitor IPs survive.
             - name: PROXY_PROTOCOL
-              value: "false"
+              value: "true"
             - name: OPENTUNNEL_DOMAIN
-              value: tunnel.example.com
+              value: relay.example.com
+            # No ACME anywhere. Per-tunnel certificates are signed by the server's
+            # own CA (generated once, stored in MySQL); the phone trusts that CA
+            # through the forked app. The apex is served with the existing public
+            # *.example.com certificate instead (relay-apex-tls).
             - name: ISSUER
-              value: acme
-            # ZeroSSL DV90 is the default (upstream's issuer). EAB is mandatory here:
-            # Let's Encrypt does not issue EAB credentials, so it cannot be used.
-            - name: ACME_EMAIL
-              value: acme@example.org
-            - name: DNS_PROVIDER
-              value: cloudflare
+              value: local
+            # For ISSUER=acme instead: EAB is mandatory (ZeroSSL/GTS), Let's Encrypt
+            # cannot be used, and DNS-01 credentials are required.
             - name: STARTUP_DB_TIMEOUT_MS
               value: "180000"
             - name: INTERNAL_LISTEN
@@ -108,6 +109,10 @@ spec:
               value: json
             - name: METRICS_LISTEN
               value: 0.0.0.0:9091
+            - name: TLS_CERT_FILE
+              value: /certs/tls.crt
+            - name: TLS_KEY_FILE
+              value: /certs/tls.key
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:
@@ -118,36 +123,9 @@ spec:
                 secretKeyRef:
                   name: relay
                   key: ADMIN_TOKEN
-            - name: ACME_ACCOUNT_KEY_JWK
-              valueFrom:
-                secretKeyRef:
-                  name: relay
-                  key: ACME_ACCOUNT_KEY_JWK
-                  optional: true
-            - name: CLOUDFLARE_ZONE_ID
-              valueFrom:
-                secretKeyRef:
-                  name: relay
-                  key: CLOUDFLARE_ZONE_ID
-                  optional: true
-            - name: CLOUDFLARE_API_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: relay
-                  key: CLOUDFLARE_API_TOKEN
-                  optional: true
-            - name: ACME_EAB_KID
-              valueFrom:
-                secretKeyRef:
-                  name: relay
-                  key: ACME_EAB_KID
-            - name: ACME_EAB_HMAC_KEY
-              valueFrom:
-                secretKeyRef:
-                  name: relay
-                  key: ACME_EAB_HMAC_KEY
           startupProbe:
-            # First start provisions the apex certificate through DNS-01.
+            # The apex certificate is a mounted file; only the database schema has
+            # to settle before the listener is useful.
             tcpSocket:
               port: tls
             periodSeconds: 5
@@ -178,9 +156,15 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
+            - name: apex-cert
+              mountPath: /certs
+              readOnly: true
       volumes:
         - name: mysql-data
           persistentVolumeClaim:
             claimName: opentunnel-mysql
         - name: tmp
           emptyDir: {}
+        - name: apex-cert
+          secret:
+            secretName: relay-apex-tls

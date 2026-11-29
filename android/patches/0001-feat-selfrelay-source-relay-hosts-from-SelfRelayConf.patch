@@ -1,7 +1,7 @@
 From 05d433c9ed673c4af56e35ec1545733ef9793c3d Mon Sep 17 00:00:00 2001
 From: Lauri Nomme <lauri.nomme@gmail.com>
 Date: Sun, 29 Nov 2026 17:10:18 +0200
-Subject: [PATCH] feat(selfrelay): source relay hosts from SelfRelayConfig
+Subject: [PATCH 1/2] feat(selfrelay): source relay hosts from SelfRelayConfig
 MIME-Version: 1.0
 Content-Type: text/plain; charset=UTF-8
 Content-Transfer-Encoding: 8bit

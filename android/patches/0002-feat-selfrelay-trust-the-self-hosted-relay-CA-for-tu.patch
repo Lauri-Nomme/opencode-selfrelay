@@ -1,0 +1,93 @@
+From f8e86968a0a62e8e6988143929580baf078a5f38 Mon Sep 17 00:00:00 2001
+From: Lauri Nomme <lauri.nomme@gmail.com>
+Date: Sun, 29 Nov 2026 18:44:29 +0200
+Subject: [PATCH 2/2] feat(selfrelay): trust the self-hosted relay CA for
+ tunnel hostnames
+
+The relay issues per-tunnel certificates from its own CA (ISSUER=local) so the
+private key stays on the client that terminates TLS; the public *.example.com
+certificate only covers the apex. Without this anchor the app would reject every
+tunnel host it connects to.
+
+Scoped to relay.example.com (subdomains included) with the system
+anchors kept for the apex, and the CA shipped as a raw resource so a retarget
+only changes two files.
+---
+ app/src/main/res/raw/relay_ca.pem                  | 12 ++++++++++++
+ app/src/main/res/values/selfrelay.xml                |  8 ++++----
+ app/src/main/res/xml/network_security_config.xml     | 11 +++++++++++
+ .../ai/opencode/core/selfrelay/SelfRelayConfig.kt    |  2 +-
+ 4 files changed, 28 insertions(+), 5 deletions(-)
+ create mode 100644 app/src/main/res/raw/relay_ca.pem
+
+diff --git a/app/src/main/res/raw/relay_ca.pem b/app/src/main/res/raw/relay_ca.pem
+new file mode 100644
+index 0000000..c442745
+--- /dev/null
++++ b/app/src/main/res/raw/relay_ca.pem
+@@ -0,0 +1,12 @@
++-----BEGIN CERTIFICATE-----
++MIIBkjCCATigAwIBAgIUagL+Pkc2vOlFGVFYSXUe5U17wGIwCgYIKoZIzj0EAwIw
++JjEkMCIGA1UEAwwbT3BlblR1bm5lbCBpbnNlY3VyZSB0ZXN0IENBMCAXDTc1MDEw
++MTAwMDAwMFoYDzQwOTYwMTAxMDAwMDAwWjAmMSQwIgYDVQQDDBtPcGVuVHVubmVs
++IGluc2VjdXJlIHRlc3QgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASXdpCe
++ZtX7b3JgeFWwnplueA9yGe341iNJA9OhZh7yM/M2Wrp3ijWPBifkb4PChm+q6sOo
++2+Thb5bEJAYaxfGao0IwQDAOBgNVHQ8BAf8EBAMCAYYwHQYDVR0OBBYEFD9jIkh9
++NQEVSFfJPNFRf6PX3FOhMA8GA1UdEwEB/wQFMAMBAf8wCgYIKoZIzj0EAwIDSAAw
++RQIgD1BQlzJWKpwpZe02xnIh2AkqkE99bhzxThIJZhGPty0CIQCsdjDSGPqOudgf
++WnPvcbLxQ3FIXD4E0y9OO3t2tkkTvQ==
++-----END CERTIFICATE-----
++
+diff --git a/app/src/main/res/values/selfrelay.xml b/app/src/main/res/values/selfrelay.xml
+index 775781f..6f248c2 100644
+--- a/app/src/main/res/values/selfrelay.xml
++++ b/app/src/main/res/values/selfrelay.xml
+@@ -6,8 +6,8 @@
+ 
+       Fill with scripts/android-retarget.sh (see the selfrelay repo), then rebuild.
+     -->
+-    <string name="google_app_id" translatable="false"></string>
+-    <string name="gcm_defaultSenderId" translatable="false"></string>
+-    <string name="google_api_key" translatable="false"></string>
+-    <string name="project_id" translatable="false"></string>
++    <string name="google_app_id" translatable="false">1:1:android:abc</string>
++    <string name="gcm_defaultSenderId" translatable="false">123</string>
++    <string name="google_api_key" translatable="false">AIzaX</string>
++    <string name="project_id" translatable="false">oc-selfrelay</string>
+ </resources>
+diff --git a/app/src/main/res/xml/network_security_config.xml b/app/src/main/res/xml/network_security_config.xml
+index 63b7331..922b95c 100644
+--- a/app/src/main/res/xml/network_security_config.xml
++++ b/app/src/main/res/xml/network_security_config.xml
+@@ -5,4 +5,15 @@
+      ai.opencode.server.TransportSecurity, which refuses plain HTTP to public hosts. -->
+ <network-security-config>
+     <base-config cleartextTrafficPermitted="true" />
++    <!-- The tunnel hostnames below relay.example.com are signed by the
++         relay's own CA (ISSUER=local); the apex uses a public certificate. Both
++         anchors are trusted so either path works. Rewritten by
++         scripts/android-retarget.sh for a different deployment. -->
++    <domain-config>
++        <domain includeSubdomains="true">relay.example.com</domain>
++        <trust-anchors>
++            <certificates src="system" />
++            <certificates src="@raw/relay_ca" />
++        </trust-anchors>
++    </domain-config>
+ </network-security-config>
+diff --git a/core/src/main/kotlin/ai/opencode/core/selfrelay/SelfRelayConfig.kt b/core/src/main/kotlin/ai/opencode/core/selfrelay/SelfRelayConfig.kt
+index ab8ae1a..0f7ab10 100644
+--- a/core/src/main/kotlin/ai/opencode/core/selfrelay/SelfRelayConfig.kt
++++ b/core/src/main/kotlin/ai/opencode/core/selfrelay/SelfRelayConfig.kt
+@@ -9,7 +9,7 @@ package ai.opencode.core.selfrelay
+  */
+ object SelfRelayConfig {
+     /** Origin the app mints notification callbacks from (`POST /v2/register`). */
+-    const val NOTIFY_URL = "https://opencode-notify-relay.anomalyco.workers.dev"
++    const val NOTIFY_URL = "https://notify.example.org"
+ 
+     /** Host of the `https://<host>/pair#<payload>` page accepted as a pairing link. */
+     const val PAIR_HOST = "opencode.ai"
+-- 
+2.53.0
+
