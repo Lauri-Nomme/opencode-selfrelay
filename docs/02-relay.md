@@ -130,41 +130,20 @@ Key environment (see `k8s/relay/20-deployment.yaml`):
 | `DATABASE_URL` | `mysql://opentunnel:…@127.0.0.1:3306/opentunnel` |
 | `INTERNAL_LISTEN` | `off` (single instance, no mesh) |
 
-## Point OpenCode at it — the installed CLI cannot use `OPENTUNNEL_API`
+## Point OpenCode at it — blocked by the bundled client
 
-`opencode 2.4.1` (and 2.4.3, checked in both published bundles) ships a
-`@opentunnel/client` that hardcodes `https://opentunnel.xyz`: the string
-`OPENTUNNEL_API` does not appear in the binary at all. `pair --remote` therefore
-always provisions on Anomaly's relay, and `service set env` cannot change it. Two
-consequences:
+The `@opentunnel/client` inside `opencode` 2.4.1 and 2.4.3 **hardcodes**
+`https://opentunnel.xyz`: the published binaries contain no `OPENTUNNEL_API`
+string, and both versions pin `@opentunnel/client` **0.6.1**. The env support landed
+in **0.6.2** (commit `d99f79d`, published 2026-11-04), so no released opencode can be
+pointed at this relay yet — `pair --remote` always provisions on Anomaly's relay and
+`service set env` cannot influence it. Tracking options:
 
-- the tunnel identity in `~/.local/share/opentunnel/default/` is created against
-  Anomaly and is reused regardless of any env var — delete it when switching;
-- the supported path today is a tunnel we run plus `opencode pair --url`.
-
-`tunnel/` in this repo is that tunnel: a systemd user unit holding route
-`0123456789abcdef` → `127.0.0.1:49374` against this relay, so the public host is
-
-```
-https://0123456789abcdef.<tunnel-id>.relay.example.com
-```
-
-and pairing is:
-
-```bash
-opencode pair --url https://0123456789abcdef.<tunnel-id>.relay.example.com
-```
-
-Keep `remote` out of `~/.config/opencode/service.json` so the service does not also
-open an Anomaly tunnel; `pair --remote` is retired for this host.
-
-If a future opencode bundles the newer SDK (the one that reads `OPENTUNNEL_API`),
-the sidecar can be dropped and `service set env OPENTUNNEL_API …` + `pair --remote`
-take over again. Check with:
-
-```bash
-strings "$(command -v opencode)" | grep -c OPENTUNNEL_API   # 0 today
-```
+| Option | Cost |
+| --- | --- |
+| bump `@opentunnel/client` to ≥0.6.2 in `packages/cli/package.json` | one line; needs an opencode release |
+| run a tunnel ourselves + `opencode pair --url https://…` | an extra long-running process |
+| binary-patch the shipped bundle | not reliable: see `docs/08-binary-patch.md` |
 
 ## Verified
 

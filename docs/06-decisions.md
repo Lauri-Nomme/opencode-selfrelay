@@ -136,23 +136,20 @@ silently-unwired rebase cannot be pushed.
 **Cost:** no `opencode.ai/pair` deep link for our domain until `PAIR_HOST` is retargeted
 and something serves `/pair` (unnecessary: QR and pairing code both work).
 
-## D8 — A tunnel sidecar + `pair --url` (the env var does not work in the shipped CLI)
+## D8 — Wait for the client bump; do not binary-patch
 
-**Chosen:** a systemd user unit (`tunnel/`) holding the tunnel for port 49374, and
-`opencode pair --url https://<tunnel host>` for pairing.
+**Chosen:** treat the relay switch as blocked on `@opentunnel/client` ≥ 0.6.2 being
+picked up by opencode.
 
-**Why:** the `@opentunnel/client` bundled in `opencode 2.4.1`/`2.4.3` hardcodes
-`https://opentunnel.xyz` — the published binaries contain no `OPENTUNNEL_API` string
-at all — so `pair --remote` can only ever provision on Anomaly's relay, and
-`service set env` cannot influence it. `--url` is a documented flag and works today.
+**Why:** the shipped bundle pins 0.6.1, which hardcodes the relay URL. The env
+fallback exists only from 0.6.2 (published 2026-11-04), and no opencode release
+(2.4.3 included) ships it yet. A sidecar tunnel plus `pair --url` works but was
+rejected as an extra moving part; binary patching was tested and is not dependable
+(`docs/08-binary-patch.md`).
 
-**Rejected:** upgrading opencode (2.4.3 has the same bundle); patching the binary;
-`pair --remote` (always Anomaly).
-
-**Cost:** one more long-running process (the sidecar) instead of zero. It is a user
-unit with `Restart=always`, and the route is fixed so the public hostname is stable.
-If a later opencode bundles the newer SDK (the one with the env fallback), remove the
-sidecar and switch back to `pair --remote`.
+**Cost:** until opencode bumps the dependency, `pair --remote` provisions on
+Anomaly's relay. Interim workaround, if needed: any tunnel you run yourself plus
+`opencode pair --url https://<tunnel host>`.
 
 ## D9 — Stateless push relay
 

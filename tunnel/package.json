@@ -1,9 +1,0 @@
-{
-  "name": "opencode-relay-tunnel",
-  "private": true,
-  "type": "module",
-  "dependencies": {
-    "@opentunnel/client": "^0.7.0",
-    "effect": "^4.1.7"
-  }
-}
