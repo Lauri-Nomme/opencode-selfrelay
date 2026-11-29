@@ -112,4 +112,17 @@ tools/bunpack.py env "$(readlink -f "$(command -v opencode)")" OCRELAY
 
 (the command writes `<exe>.env`; install that over the binary, keeping a backup).
 
+Then two things that are easy to forget, and each one wastes an evening:
+
+1. **Delete the tunnel identity before restarting.** The profile in
+   `~/.local/share/opentunnel/default/` is relay-agnostic: `ensure()` reuses it
+   without checking which server issued it, so a profile created against
+   `opentunnel.xyz` keeps producing `*.opentunnel.xyz` URLs even after the patch.
+   `rm -rf ~/.local/share/opentunnel/default`, then `opencode service restart`.
+2. **Check which binary the service actually runs.** The updater can stage a copy
+   (`…/@opencode/.cli-*/bin/opencode.exe`) and the service keeps executing that
+   inode after the installed file is replaced — `/proc/<pid>/exe` shows it with
+   ` (deleted)`. If so, `opencode service stop && opencode service start` from the
+   patched install; only then does `pair --remote` print a host on your relay.
+
 ## The constraint that no longer applies
