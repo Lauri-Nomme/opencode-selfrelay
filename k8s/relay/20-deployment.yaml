@@ -19,7 +19,7 @@ spec:
         app: relay
       annotations:
         # Bump together with the image tag; keep the upstream commit in the value.
-        opentunnel.io/upstream-commit: "REPLACE_WITH_UPSTREAM_SHA"
+        opentunnel.io/upstream-commit: "f03dca0"
     spec:
       nodeSelector:
         kubernetes.io/hostname: node-a
@@ -74,7 +74,7 @@ spec:
               mountPath: /var/lib/mysql
 
         - name: relay
-          image: registry.example.org/opentunnel/relay:latest
+          image: registry.example.org/opentunnel/relay:f03dca0
           imagePullPolicy: Always
           # Raw TLS: it terminates the apex handshake and forwards tunnel handshakes
           # to a bridge. Nothing may sit in front and terminate TLS.
@@ -94,8 +94,8 @@ spec:
               value: tunnel.example.com
             - name: ISSUER
               value: acme
-            - name: ACME_URL
-              value: https://acme-v02.api.letsencrypt.org/directory
+            # ZeroSSL DV90 is the default (upstream's issuer). EAB is mandatory here:
+            # Let's Encrypt does not issue EAB credentials, so it cannot be used.
             - name: ACME_EMAIL
               value: acme@example.org
             - name: DNS_PROVIDER
@@ -141,13 +141,11 @@ spec:
                 secretKeyRef:
                   name: relay
                   key: ACME_EAB_KID
-                  optional: true
             - name: ACME_EAB_HMAC_KEY
               valueFrom:
                 secretKeyRef:
                   name: relay
                   key: ACME_EAB_HMAC_KEY
-                  optional: true
           startupProbe:
             # First start provisions the apex certificate through DNS-01.
             tcpSocket:

@@ -19,7 +19,7 @@ else
   bad "no $DOMAIN certificate on $NODE:30443 (ACME still running? see kubectl logs)"
 fi
 
-if curl -fsS --max-time 10 --resolve "$DOMAIN:30443:$NODE" "https://$DOMAIN:30443/health" >/dev/null; then
+if curl -kfsS --max-time 10 --resolve "$DOMAIN:30443:$NODE" "https://$DOMAIN:30443/health" >/dev/null; then
   ok "apex /health over TLS"
 else
   bad "apex /health over TLS"
@@ -36,14 +36,19 @@ else
 fi
 
 echo "notify relay"
-if curl -fsS --max-time 10 "$NOTIFY/health" | grep -q '"ok":true'; then
+# DNS may not be cut over yet; resolve locally so the check still exercises nginx + the pod.
+resolve=()
+if ! getent hosts notify.example.org >/dev/null 2>&1; then
+  resolve=(--resolve notify.example.org:443:203.0.113.11)
+fi
+if curl -fsS --max-time 10 "${resolve[@]}" "$NOTIFY/health" | grep -q '"ok":true'; then
   ok "$NOTIFY/health"
 else
   bad "$NOTIFY/health"
 fi
 
 ref="$(cat /proc/sys/kernel/random/uuid)"
-resp="$(curl -fsS --max-time 10 -X POST "$NOTIFY/v2/register" -H 'content-type: application/json' \
+resp="$(curl -fsS --max-time 10 "${resolve[@]}" -X POST "$NOTIFY/v2/register" -H 'content-type: application/json' \
   -d "{\"token\":\"$(openssl rand -hex 60)\",\"environment\":\"fcm\",\"ref\":\"$ref\"}" || true)"
 if grep -q 'callbackURL' <<<"$resp"; then
   ok "register mints a callback"

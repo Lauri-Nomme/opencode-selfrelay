@@ -91,10 +91,35 @@ sessions survive a rollout as long as the DNAT and the NodePort stay put.
 | Public IP / nginx | `scripts/free-public-ip.sh --restore <ts>` (removes the DNAT unit, restores vhosts) |
 | Push | rebuild the fork with `RELAY_URL` back to the upstream default — or simply disable notifications, which costs nothing but bells |
 
+## Current cluster state (2026-11-29)
+
+What is actually running, so the next session does not have to rediscover it:
+
+| Thing | State |
+| --- | --- |
+| `opentunnel/relay` | 2/2 Running, image `registry.example.org/opentunnel/relay:f03dca0` (upstream `f03dca0`), NodePort `30443` |
+| relay issuer | **`ISSUER=local`** (built-in test CA, cert for `tunnel.example.com` valid to 2027-02-27). Switch to ZeroSSL once EAB + DNS credentials exist: `kubectl -n opentunnel set env deploy/relay ISSUER=acme ACME_URL-`, then add `ACME_EAB_KID`, `ACME_EAB_HMAC_KEY`, `CLOUDFLARE_ZONE_ID`, `CLOUDFLARE_API_TOKEN` to the `relay` Secret and restart |
+| `opentunnel/relay` MySQL | sidecar, PVC `opentunnel-mysql` (10Gi, local-path), database `opentunnel` |
+| `notify/notify-relay` | 1/1 Running, image `…/notify-relay:2d574a1`, NodePort `30480`; Secret holds a **dummy** FCM key (`FCM_PROJECT_ID=unconfigured`) |
+| nginx | `sites-enabled/notify.example.org` installed, `nginx -t` clean, vhost answers `https://notify.example.org/health` via `--resolve` |
+| DNS | **not created yet**: `tunnel.example.com`, `*.tunnel.example.com`, `notify.example.org` |
+| DNAT | **not installed**: `.178:443` still serves the old nginx vhosts |
+| EAB key | the Secret has placeholder EAB values (`local-test`) so the pod can start |
+| `SEAL_SECRET` | real random value in the Secret; rotating it invalidates nothing yet (no phones registered) |
+
+To finish, in order: ZeroSSL EAB credentials + DNS-01 access → `ISSUER=acme` →
+DNS records → `free-public-ip.sh --stage1/--stage2/--dnat` → real Firebase service
+account → retarget + build the fork.
+
 ## Test log (append as you validate)
 
 | Date | What | Result |
 | --- | --- | --- |
 | 2026-11-29 | `notify-relay` `register`/`notify` handlers run locally with a dummy FCM key | `200` on register (314-char sealed), `404` on tampered sealed, `502` on bad credentials — as designed |
-| 2026-11-29 | relay image build + deploy | see below |
+| 2026-11-29 | relay image build (`f03dca0`) and push to `registry.example.org/opentunnel/relay` | ok |
+| 2026-11-29 | relay deployed with `ISSUER=local`: DB connect, schema, apex cert, `:8443` listening, metrics on `:9091` | ok (logs show `installed a new certificate for the API domain`) |
+| 2026-11-29 | **end-to-end tunnel**: `@opentunnel/client` provisioned `dfpzvkgrmmfx.tunnel.example.com` against the pod, attached a bridge with route `@` → `127.0.0.1:39123`, and `curl --resolve … https://<id>.tunnel.example.com:30443/` returned the local server's body | **ok** — SNI routing, bridge framing, local TLS termination and proxying all work |
+| 2026-11-29 | notify relay deployed, `https://notify.example.org/health` through nginx, register mints a 30-day callback | ok (FCM send still unproven — dummy key) |
+| 2026-11-29 | `scripts/smoke-test.sh` | all green (public-IP check skipped, DNAT not installed) |
 | — | Android fork compile | **not yet** — no SDK on this host |
+| — | push to a real phone | **not yet** — needs Firebase project + app build |

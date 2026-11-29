@@ -56,7 +56,7 @@ Differences from Anomaly's deployment:
 | TLS front | Cloudflare proxies `opentunnel.xyz` | nothing in front; the Rust binary owns `:443` |
 | Machines | several Fly.io regions + mesh | one pod on `node-a` (no `INTERNAL_LISTEN`) |
 | Database | PlanetScale MySQL | MySQL 8 sidecar, loopback, no TLS needed |
-| Certificates | ZeroSSL DV90, EAB | Let's Encrypt, DNS-01 through our hook |
+| Certificates | ZeroSSL DV90, EAB | ZeroSSL DV90, EAB (ACME here requires EAB), DNS-01 through our hook |
 | Analytics | platform event stream | off (`ANALYTICS_URL` unset) |
 | Logs | Fly logs | `kubectl logs`, JSON |
 

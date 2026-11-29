@@ -28,7 +28,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: notify-relay
-          image: registry.example.org/opentunnel/notify-relay:latest
+          image: registry.example.org/opentunnel/notify-relay:2d574a1
           imagePullPolicy: Always
           ports:
             - name: http

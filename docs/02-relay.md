@@ -22,9 +22,12 @@ Runs in namespace `opentunnel` on `node-a` and owns `203.0.113.10:443`.
      `CLOUDFLARE_API_TOKEN` (DNS:Edit on the zone).
    - Anything else → `DNS_PROVIDER=exec` + `DNS_HOOK` (a script in the pod, §4).
      RFC2136/`nsupdate`, Route 53, PowerDNS, Hetzner, whatever you already have.
-3. **ACME**: Let's Encrypt needs no EAB. ZeroSSL needs
-   `ACME_EAB_KID`/`ACME_EAB_HMAC_KEY`. Both need an account key
-   (`opentunnel-server account-key`).
+3. **ACME with EAB** — mandatory: `acme.rs` refuses to issue without
+   `ACME_EAB_KID`/`ACME_EAB_HMAC_KEY` (`"ACME_EAB_KID and ACME_EAB_HMAC_KEY are
+   required"`). Let's Encrypt does **not** use EAB and therefore cannot be used.
+   Take the free DV90 credentials from ZeroSSL (the default `ACME_URL`) — or Google
+   Trust Services, which also supports EAB — and generate an account key with
+   `opentunnel-server account-key`.
 
 The relay issues its **own** apex certificate for `tunnel.example.com` (no
 `TLS_CERT_FILE`), so certbot is not involved at all. That means the hook must also

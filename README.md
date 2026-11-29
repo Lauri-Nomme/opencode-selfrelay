@@ -5,8 +5,8 @@ mobile app depends on:
 
 | Anomaly service | Replaced by | Status |
 | --- | --- | --- |
-| `*.opentunnel.xyz` relay (`opencode pair --remote`) | `opentunnel-server` in namespace `opentunnel`, public TLS on `203.0.113.10:443` | manifests + image build ready, DNS/ACME credentials pending |
-| `opencode-notify-relay.anomalyco.workers.dev` (push) | `notify-relay` in namespace `notify`, behind `notify.example.org` | service + manifests ready, needs FCM service account |
+| `*.opentunnel.xyz` relay (`opencode pair --remote`) | `opentunnel-server` in namespace `opentunnel`, public TLS on `203.0.113.10:443` | **deployed** (image `f03dca0`), running on the local test issuer; needs ZeroSSL EAB + DNS-01 credentials and the IP cutover before it is public |
+| `opencode-notify-relay.anomalyco.workers.dev` (push) | `notify-relay` in namespace `notify`, behind `notify.example.org` | **deployed** and reachable through nginx; needs a real FCM service account (currently a dummy key) |
 | `opencode-voice-logs.anomalyco.workers.dev` (Developer Mode uploads) | not replaced — Developer Mode stays off | n/a |
 | opencode.ai model catalog / update check | unchanged (public data, no session content) | n/a |
 
