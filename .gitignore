@@ -1,0 +1,11 @@
+# local config that must never be committed
+*.local.env
+secrets/
+k8s/**/secret.yaml
+!k8s/**/secret.example.yaml
+
+# build output
+notify-relay/node_modules/
+notify-relay/dist/
+android/work/
+*.tgz
