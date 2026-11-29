@@ -1,0 +1,187 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: relay
+  namespace: opentunnel
+  labels:
+    app: relay
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: relay
+  template:
+    metadata:
+      labels:
+        app: relay
+      annotations:
+        # Bump together with the image tag; keep the upstream commit in the value.
+        opentunnel.io/upstream-commit: "REPLACE_WITH_UPSTREAM_SHA"
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: node-a
+      # local-path is node-local; the pod must stay with its PVC.
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: mysql
+          image: mysql:8.4
+          args:
+            - --bind-address=127.0.0.1
+            - --skip-name-resolve
+            - --innodb-buffer-pool-size=128M
+          env:
+            - name: MYSQL_DATABASE
+              value: opentunnel
+            - name: MYSQL_USER
+              value: opentunnel
+            - name: MYSQL_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: relay
+                  key: MYSQL_PASSWORD
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: relay
+                  key: MYSQL_ROOT_PASSWORD
+          ports:
+            - name: mysql
+              containerPort: 3306
+          readinessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 12
+          livenessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 50m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          volumeMounts:
+            - name: mysql-data
+              mountPath: /var/lib/mysql
+
+        - name: relay
+          image: registry.example.org/opentunnel/relay:latest
+          imagePullPolicy: Always
+          # Raw TLS: it terminates the apex handshake and forwards tunnel handshakes
+          # to a bridge. Nothing may sit in front and terminate TLS.
+          ports:
+            - name: tls
+              containerPort: 8443
+            - name: metrics
+              containerPort: 9091
+          env:
+            - name: TLS_LISTEN
+              value: 0.0.0.0:8443
+            - name: HTTP_LISTEN
+              value: "off"
+            - name: PROXY_PROTOCOL
+              value: "false"
+            - name: OPENTUNNEL_DOMAIN
+              value: tunnel.example.com
+            - name: ISSUER
+              value: acme
+            - name: ACME_URL
+              value: https://acme-v02.api.letsencrypt.org/directory
+            - name: ACME_EMAIL
+              value: acme@example.org
+            - name: DNS_PROVIDER
+              value: cloudflare
+            - name: STARTUP_DB_TIMEOUT_MS
+              value: "180000"
+            - name: INTERNAL_LISTEN
+              value: "off"
+            - name: LOG_FORMAT
+              value: json
+            - name: METRICS_LISTEN
+              value: 0.0.0.0:9091
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: relay
+                  key: DATABASE_URL
+            - name: ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: relay
+                  key: ADMIN_TOKEN
+            - name: ACME_ACCOUNT_KEY_JWK
+              valueFrom:
+                secretKeyRef:
+                  name: relay
+                  key: ACME_ACCOUNT_KEY_JWK
+            - name: CLOUDFLARE_ZONE_ID
+              valueFrom:
+                secretKeyRef:
+                  name: relay
+                  key: CLOUDFLARE_ZONE_ID
+                  optional: true
+            - name: CLOUDFLARE_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: relay
+                  key: CLOUDFLARE_API_TOKEN
+                  optional: true
+            - name: ACME_EAB_KID
+              valueFrom:
+                secretKeyRef:
+                  name: relay
+                  key: ACME_EAB_KID
+                  optional: true
+            - name: ACME_EAB_HMAC_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: relay
+                  key: ACME_EAB_HMAC_KEY
+                  optional: true
+          startupProbe:
+            # First start provisions the apex certificate through DNS-01.
+            tcpSocket:
+              port: tls
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: tls
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: tls
+            periodSeconds: 30
+            failureThreshold: 6
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: mysql-data
+          persistentVolumeClaim:
+            claimName: opentunnel-mysql
+        - name: tmp
+          emptyDir: {}
