@@ -107,4 +107,4 @@ Push has nothing to back up: the sealed callback URL is the registration.
 | 2026-11-29 | Notifications enabled in the app: FCM token minted and `POST /v2/register` reached the relay (`register <ref> ok`) | pass |
 | 2026-11-29 | notify plugin installed, `relayOrigins` set to `https://notify.example.com`; pairing accepted and a finished run produced `notify <ref> ok` twice at the relay (FCM accepted the message) | pass |
 | — | push surfacing on the emulator | not observed (GCM heartbeat/retry only); verify on a physical phone |
-| — | push to a physical phone | **not yet** |
+| 2026-11-29 | push to a physical phone | pass: phone registered (`register <ref> ok` 23:33), run-end push accepted by FCM (`notify <ref> ok` 23:36), notification shown on the device |
