@@ -160,6 +160,39 @@ class Bun:
                     fh.write(blob)
         print(f"extracted {len(self.mods)} modules to {outdir}")
 
+    def cmd_env(self, var, out):
+        """Make the bundled client read the API origin from $<var>.
+
+        The compiled entry code keeps `https://opentunnel.xyz` as a bytecode
+        string constant, so it cannot be turned into an expression. Instead the
+        module(s) whose *source* contains the expression are forced to load from
+        source (their bytecode record is zeroed) and the expression is rewritten
+        to `e.api ?? process.env.<var>`, padded to the original 31 bytes.
+        """
+        expr = b'e.api??"https://opentunnel.xyz"'
+        new = b"e.api??process.env." + var.encode()
+        if len(new) > len(expr):
+            raise SystemExit(f"env var name too long (max {len(expr) - 18})")
+        new += b" " * (len(expr) - len(new))
+        P = self.payload_off
+        d = bytearray(self.data)
+        base = P + self.offs()["modules"][0]
+        hits = 0
+        for i, mod in enumerate(self.mods):
+            off, ln = mod["contents"]
+            blob = bytes(d[P + off:P + off + ln])
+            n = blob.count(expr)
+            if not n:
+                continue
+            d[P + off:P + off + ln] = blob.replace(expr, new)
+            struct.pack_into("<II", d, base + i * REC + 44, 0, 0)  # bytecode = empty
+            hits += n
+            print(f'{self.name(mod)}: {n} expression(s) -> $%s, bytecode disabled' % var)
+        if not hits:
+            raise SystemExit("expression not found in any module source")
+        open(out, "wb").write(d)
+        print(f"wrote {out}")
+
     def cmd_check(self):
         o = self.offs()
         print("section .bun:", hex(self.section_off), self.section_size)
@@ -210,6 +243,10 @@ def main(argv):
         return b.cmd_list(argv[3] if len(argv) > 3 else "")
     if cmd == "cat":
         return b.cmd_cat(argv[3])
+    if cmd == "env":
+        var = argv[3]
+        out = argv[5] if len(argv) > 5 and argv[4] == "-o" else exe + ".env"
+        return b.cmd_env(var, out)
     if cmd == "extract":
         return b.cmd_extract(argv[3])
     if cmd == "check":

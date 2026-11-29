@@ -81,19 +81,35 @@ Proof: patching that literal to `https://nope.invalid  ` (same 22 bytes) makes a
 scratch service stop connecting to Cloudflare at all — no tunnel, no profile. The
 patch lands in the executed copy.
 
-## The constraint that remains
+## Reading an env var anyway
 
-The literal is 22 bytes, so the replacement URL must be 22 bytes too:
-`https://` + a 14-character host. `relay.example.com` is 27 characters.
-`relay.example.net` is exactly 14 (→ `https://relay.example.net`), it is inside the zone
-this host is authoritative for, and the existing `*.example.org` certificate covers it.
-Making the relay answer there means `OPENTUNNEL_DOMAIN=relay.example.net` (new tunnel
-hostnames, wildcard DNS, the example certificate as the apex), then re-pairing.
+The compiled constant cannot become an expression, but the module's *source* can.
+Each module record carries both `contents` and `bytecode`; when `bytecode` is empty
+the runtime compiles the source instead. So:
 
-Any `opencode upgrade` replaces the binary, so the patch has to be re-applied.
+1. zero the bytecode pointer/length of the module whose source holds
+   `e.api??"https://opentunnel.xyz"` (the 36 KB `chunk-dbm5sc7h.js`),
+2. rewrite that expression to `e.api??process.env.OCRELAY` (padded to the original
+   31 bytes).
 
-## Conclusion
+`bunpack.py env <exe> OCRELAY` does both. Verified end to end:
 
-Binary patching is viable, but only to a 22-byte origin, and only for as long as the
-installed binary survives. The dependency bump (`@opentunnel/client` 0.6.1 → 0.6.2)
-remains the clean fix; the patch is a bridge until an opencode release carries it.
+| Run | Result |
+| --- | --- |
+| `OCRELAY=https://relay.example.com` | connects to `203.0.113.10:443` (this relay), tunnel created: `fwibcr5gkzwf.relay.example.com` |
+| `OCRELAY` unset | no connection, no tunnel |
+
+The installed binary is patched (`.../opencode.exe`, backup
+`opencode.exe.bak-selfrelay-*`), and `~/.config/opencode/service.json` carries
+`env.OCRELAY`. The tunnel domain is unchanged: hostnames remain
+`<route>.<id>.relay.example.com`.
+
+**Every `opencode upgrade` replaces the binary**; re-apply with
+
+```bash
+tools/bunpack.py env "$(readlink -f "$(command -v opencode)")" OCRELAY
+```
+
+(the command writes `<exe>.env`; install that over the binary, keeping a backup).
+
+## The constraint that no longer applies
