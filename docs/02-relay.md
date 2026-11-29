@@ -130,33 +130,41 @@ Key environment (see `k8s/relay/20-deployment.yaml`):
 | `DATABASE_URL` | `mysql://opentunnel:…@127.0.0.1:3306/opentunnel` |
 | `INTERNAL_LISTEN` | `off` (single instance, no mesh) |
 
-## Point OpenCode at it
+## Point OpenCode at it — the installed CLI cannot use `OPENTUNNEL_API`
 
-```bash
-export OPENTUNNEL_API=https://relay.example.com
-opencode service set env OPENTUNNEL_API "$OPENTUNNEL_API"
-opencode service set remote true
-opencode service restart
-opencode pair --remote
+`opencode 2.4.1` (and 2.4.3, checked in both published bundles) ships a
+`@opentunnel/client` that hardcodes `https://opentunnel.xyz`: the string
+`OPENTUNNEL_API` does not appear in the binary at all. `pair --remote` therefore
+always provisions on Anomaly's relay, and `service set env` cannot change it. Two
+consequences:
+
+- the tunnel identity in `~/.local/share/opentunnel/default/` is created against
+  Anomaly and is reused regardless of any env var — delete it when switching;
+- the supported path today is a tunnel we run plus `opencode pair --url`.
+
+`tunnel/` in this repo is that tunnel: a systemd user unit holding route
+`0123456789abcdef` → `127.0.0.1:49374` against this relay, so the public host is
+
+```
+https://0123456789abcdef.<tunnel-id>.relay.example.com
 ```
 
-Three traps, all observed:
+and pairing is:
 
-1. **The tunnel identity is device-global and relay-agnostic.** It lives in
-   `~/.local/share/opentunnel/default/` (`tunnel.json`, token, key, certificate).
-   `ensure()` reuses it without checking which relay issued it, so a profile
-   created against `opentunnel.xyz` keeps producing `https://<route>.<id>.opentunnel.xyz`
-   URLs even after `OPENTUNNEL_API` is set. Delete the profile when switching
-   relays: `rm -rf ~/.local/share/opentunnel/default`.
-2. **`pair --remote` prints whatever the service's tunnel is.** If the service
-   started without the variable, the URL is on Anomaly's relay. Export it in the
-   shell that (re)starts the service, so the child inherits it; `service set env`
-   alone was not honoured by the running v2.4.1 service.
-3. Re-pairing is required after the switch: the old link points at the old relay.
+```bash
+opencode pair --url https://0123456789abcdef.<tunnel-id>.relay.example.com
+```
 
-This uses the SDK's env fallback (`OpenTunnelClient.layer()` reads
-`process.env.OPENTUNNEL_API`); upstream closed the request for a first-class relay
-option (#62073), so pin the opencode version and keep `--url` as the fallback.
+Keep `remote` out of `~/.config/opencode/service.json` so the service does not also
+open an Anomaly tunnel; `pair --remote` is retired for this host.
+
+If a future opencode bundles the newer SDK (the one that reads `OPENTUNNEL_API`),
+the sidecar can be dropped and `service set env OPENTUNNEL_API …` + `pair --remote`
+take over again. Check with:
+
+```bash
+strings "$(command -v opencode)" | grep -c OPENTUNNEL_API   # 0 today
+```
 
 ## Verified
 
