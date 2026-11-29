@@ -10,3 +10,7 @@ notify-relay/dist/
 android/work/
 *.tgz
 out/
+
+# python bytecode
+__pycache__/
+*.pyc
