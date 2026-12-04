@@ -45,6 +45,8 @@ RES="$CHECKOUT/app/src/main/res/values/selfrelay.xml"
 NSC="$CHECKOUT/app/src/main/res/xml/network_security_config.xml"
 RAW="$CHECKOUT/app/src/main/res/raw/relay_ca.pem"
 [[ -f "$CONFIG" && -f "$RES" && -f "$NSC" ]] || { echo "not a selfrelay fork checkout: $CHECKOUT" >&2; exit 1; }
+# Upstream ships its own Firebase values; the fork keeps them in selfrelay.xml.
+rm -f "$CHECKOUT/app/src/main/res/values/firebase.xml"
 
 sed -i -E "s#const val NOTIFY_URL = \".*\"#const val NOTIFY_URL = \"$NOTIFY_URL\"#" "$CONFIG"
 sed -i -E "s#const val PAIR_HOST = \".*\"#const val PAIR_HOST = \"$PAIR_HOST\"#" "$CONFIG"
