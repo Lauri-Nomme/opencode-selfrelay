@@ -169,10 +169,12 @@ class Bun:
         source (their bytecode record is zeroed) and the expression is rewritten
         to `e.api ?? process.env.<var>`, padded to the original 31 bytes.
         """
-        expr = b'e.api??"https://opentunnel.xyz"'
-        new = b"e.api??process.env." + var.encode()
+        # Match the literal alone: minification renames the receiver between
+        # releases (e.api??… in 2.4.3, n.api??… in 2.4.5).
+        expr = b'"https://opentunnel.xyz"'
+        new = b"process.env." + var.encode()
         if len(new) > len(expr):
-            raise SystemExit(f"env var name too long (max {len(expr) - 18})")
+            raise SystemExit(f"env var name too long (max {len(expr) - len('process.env.')})")
         new += b" " * (len(expr) - len(new))
         P = self.payload_off
         d = bytearray(self.data)
