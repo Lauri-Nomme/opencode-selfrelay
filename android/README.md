@@ -1,7 +1,8 @@
 # android/
 
-Fork: **https://github.com/YOURNAME/opencode-android**, branch `selfrelay`, two
-commits on `anomalyco/opencode-android@dev`. Patches in `patches/`.
+Fork: **https://github.com/Lauri-Nomme/opencode-mobile**, branch `selfrelay`, on
+`anomalyco/opencode-mobile@dev` (the Android app lives under `android/`). The old
+`anomalyco/opencode-android` repo is archived. Patches in `patches/`.
 
 ## What the fork changes
 
@@ -32,7 +33,7 @@ system anchors are kept so the apex (public certificate) still verifies.
 ```bash
 cp android/selfrelay.env.example android/selfrelay.env   # gitignored
 $EDITOR android/selfrelay.env
-scripts/android-retarget.sh ~/dev/opencode-android-selfrelay
+scripts/android-retarget.sh ~/dev/opencode-mobile-selfrelay/android
 ```
 
 Rewrites `SelfRelayConfig.kt`, `selfrelay.xml`, the `domain-config` in
@@ -43,7 +44,7 @@ not a PEM certificate, and a half-filled Firebase block.
 ## Update to a new upstream version
 
 ```bash
-scripts/android-sync.sh ~/dev/opencode-android-selfrelay --push --regen
+scripts/android-sync.sh ~/dev/opencode-mobile-selfrelay --push --regen
 ```
 
 Fetches `upstream/dev`, asserts the anchors (`RELAY_URL`, `isPairPage`) still exist,

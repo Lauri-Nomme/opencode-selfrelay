@@ -1,7 +1,8 @@
 # 04 — The Android fork
 
-Fork: **https://github.com/YOURNAME/opencode-android**, branch `selfrelay`, two
-commits on `anomalyco/opencode-android@dev`. Patches in `android/patches/`.
+Fork: **https://github.com/Lauri-Nomme/opencode-mobile**, branch `selfrelay`, on
+`anomalyco/opencode-mobile@dev` (Android lives under `android/`). The old
+`anomalyco/opencode-android` repo is archived. Patches in `android/patches/`.
 
 ## Why a fork is needed
 
@@ -54,7 +55,7 @@ kubectl -n opentunnel exec deploy/relay -c mysql -- sh -c \
 ## Updating to a new upstream version
 
 ```bash
-scripts/android-sync.sh ~/dev/opencode-android-selfrelay --push --regen
+scripts/android-sync.sh ~/dev/opencode-mobile-selfrelay --push --regen
 ```
 
 1. `git fetch upstream dev`
@@ -72,7 +73,7 @@ this host yet** — `/usr/lib/android-sdk` has only `build-tools` and `platform-
 First build:
 
 ```bash
-cd ~/dev/opencode-android-selfrelay
+cd ~/dev/opencode-mobile-selfrelay/android
 ./gradlew :app:assembleDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```

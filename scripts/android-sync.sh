@@ -18,13 +18,15 @@ for a in "$@"; do
     *) args+=("$a") ;;
   esac
 done
-CHECKOUT="${args[0]:-$HOME/dev/opencode-android-selfrelay}"
+REPO="${args[0]:-$HOME/dev/opencode-mobile-selfrelay}"
+CHECKOUT="$REPO/android"
 SESSION="$CHECKOUT/feature/system/src/main/kotlin/ai/opencode/feature/system/notifications/SessionNotifications.kt"
 PAIRING="$CHECKOUT/server/src/main/kotlin/ai/opencode/server/OpenCodePairingLink.kt"
 
-[[ -d "$CHECKOUT/.git" ]] || { echo "no checkout at $CHECKOUT" >&2; exit 1; }
+git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || { echo "no checkout at $REPO" >&2; exit 1; }
+[[ -d "$CHECKOUT" ]] || { echo "no android/ directory in $REPO" >&2; exit 1; }
 
-cd "$CHECKOUT"
+cd "$REPO"
 git fetch --quiet upstream dev
 UP="$(git rev-parse --short upstream/dev)"
 
@@ -53,8 +55,9 @@ if [[ -f "$ROOT/android/selfrelay.env" ]]; then
 fi
 
 if (( REGEN )); then
-  git format-patch upstream/dev --stdout > "$ROOT/android/patches/0001-selfrelay-config.patch"
-  echo "regenerated android/patches/0001-selfrelay-config.patch"
+  rm -f "$ROOT/android/patches"/*.patch
+  git format-patch --quiet -o "$ROOT/android/patches" upstream/dev
+  echo "regenerated android/patches/"
 fi
 
 if (( PUSH )); then

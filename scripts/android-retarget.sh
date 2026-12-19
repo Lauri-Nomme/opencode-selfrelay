@@ -3,7 +3,7 @@
 # Firebase resources, the trusted tunnel domain and (optionally) the relay CA.
 # Nothing else is touched, so the diff stays rebase-friendly.
 #
-#   scripts/android-retarget.sh ~/dev/opencode-android-selfrelay
+#   scripts/android-retarget.sh ~/dev/opencode-mobile-selfrelay/android
 #
 # Values come from env, or from android/selfrelay.env (gitignored):
 #   NOTIFY_URL=https://notify.example.com
@@ -14,7 +14,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-CHECKOUT="${1:-$HOME/dev/opencode-android-selfrelay}"
+CHECKOUT="${1:-$HOME/dev/opencode-mobile-selfrelay/android}"
 
 if [[ -f "$ROOT/android/selfrelay.env" ]]; then
   set -a; . "$ROOT/android/selfrelay.env"; set +a
